@@ -179,15 +179,23 @@ async def http_exception_handler(_request: "Request", exc: Exception) -> JSONRes
 
 async def unhandled_exception_handler(request: "Request", exc: Exception) -> JSONResponse:
     """Catch-all handler ensuring internal stack traces never leak to clients."""
-    logger.exception(
-        "Unhandled server exception",
-        extra={"method": request.method, "path": request.url.path},
-    )
-    return build_error_response(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        code="INTERNAL_SERVER_ERROR",
-        message="An unexpected internal error occurred.",
-    )
+    # Starlette's ServerErrorMiddleware runs outside BaseHTTPMiddleware, so
+    # restore request_id from request.state after the middleware context reset.
+    state_id = getattr(request.state, "request_id", None)
+    token = request_id_ctx.set(state_id) if isinstance(state_id, str) else None
+    try:
+        logger.exception(
+            "Unhandled server exception",
+            extra={"method": request.method, "path": request.url.path},
+        )
+        return build_error_response(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            code="INTERNAL_SERVER_ERROR",
+            message="An unexpected internal error occurred.",
+        )
+    finally:
+        if token is not None:
+            request_id_ctx.reset(token)
 
 
 def register_exception_handlers(app: "FastAPI") -> None:

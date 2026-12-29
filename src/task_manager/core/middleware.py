@@ -35,6 +35,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
     ) -> "Response":
         incoming_id = request.headers.get("X-Request-ID")
         request_id = incoming_id.strip() if incoming_id and incoming_id.strip() else str(uuid4())
+        request.state.request_id = request_id
         token = request_id_ctx.set(request_id)
         start = time.perf_counter()
         response: Response | None = None
